@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from flask import Flask, send_from_directory
+from flask import Flask, redirect, send_from_directory
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 from server import app as chat_app
@@ -49,19 +49,54 @@ def woo_prints_builder():
 @app.get("/woosh")
 @app.get("/woosh/")
 def woosh():
-    return send_from_directory(ROOT / "shop" / "woosh", "index.html")
+    return redirect("/shop/woosh/", code=308)
 
 
 @app.get("/woosh/nature")
 @app.get("/woosh/nature/")
 def woosh_nature():
-    return send_from_directory(ROOT / "shop" / "woosh" / "nature", "index.html")
+    return redirect("/shop/woosh/nature/", code=308)
 
 
 @app.get("/woosh/focus")
 @app.get("/woosh/focus/")
 def woosh_focus():
+    return redirect("/shop/woosh/focus/", code=308)
+
+
+@app.get("/shop/woosh")
+@app.get("/shop/woosh/")
+def shop_woosh():
+    return send_from_directory(ROOT / "shop" / "woosh", "index.html")
+
+
+@app.get("/shop/woosh/nature")
+@app.get("/shop/woosh/nature/")
+def shop_woosh_nature():
+    return send_from_directory(ROOT / "shop" / "woosh" / "nature", "index.html")
+
+
+@app.get("/shop/woosh/focus")
+@app.get("/shop/woosh/focus/")
+def shop_woosh_focus():
     return send_from_directory(ROOT / "shop" / "woosh" / "focus", "index.html")
+
+
+@app.get("/shop/woosh/<path:filename>")
+def shop_woosh_assets(filename):
+    if "/" not in filename:
+        return send_from_directory(ROOT / "shop" / "woosh", filename)
+    return {"error": "Not found."}, 404
+
+
+@app.get("/shop/woosh/nature/<path:filename>")
+def shop_woosh_nature_assets(filename):
+    return send_from_directory(ROOT / "shop" / "woosh" / "nature", filename)
+
+
+@app.get("/shop/woosh/focus/<path:filename>")
+def shop_woosh_focus_assets(filename):
+    return send_from_directory(ROOT / "shop" / "woosh" / "focus", filename)
 
 
 @app.get("/woosh/<path:filename>")
