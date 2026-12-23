@@ -60,6 +60,23 @@ def woo_prints_builder():
     return send_from_directory(ROOT / "shop" / "3D" / "builder", "index.html")
 
 
+@app.get("/shop/3d")
+@app.get("/shop/3d/")
+def woo_prints_lowercase():
+    return redirect("/shop/3D/", code=308)
+
+
+@app.get("/shop/3d/builder")
+@app.get("/shop/3d/builder/")
+def woo_prints_builder_lowercase():
+    return redirect("/shop/3D/builder/", code=308)
+
+
+@app.get("/shop/3d/<path:filename>")
+def woo_prints_lowercase_asset(filename):
+    return redirect(f"/shop/3D/{filename}", code=308)
+
+
 @app.get("/woosh")
 @app.get("/woosh/")
 def woosh():
