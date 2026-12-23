@@ -28,6 +28,12 @@ def donate():
     return send_from_directory(ROOT / "donate", "index.html")
 
 
+@app.get("/donate/merch")
+@app.get("/donate/merch/")
+def donate_merch():
+    return send_from_directory(ROOT / "donate" / "merch", "index.html")
+
+
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
