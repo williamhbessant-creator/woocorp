@@ -4,3 +4,4 @@ supabase
 eventlet
 openai
 stripe
+gunicorn
