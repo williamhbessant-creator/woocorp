@@ -13,12 +13,13 @@ ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
 
 SHOP_APP_PATH = ROOT / "shop" / "3D" / "app.py"
-SHOP_SPEC = importlib.util.spec_from_file_location("woocorp_shop_3d", SHOP_APP_PATH)
-if SHOP_SPEC is None or SHOP_SPEC.loader is None:
-    raise RuntimeError("Could not load the Woo Prints application.")
-shop_app_module = importlib.util.module_from_spec(SHOP_SPEC)
-SHOP_SPEC.loader.exec_module(shop_app_module)
-shop_app = shop_app_module.app
+shop_app = None
+if SHOP_APP_PATH.is_file():
+    SHOP_SPEC = importlib.util.spec_from_file_location("woocorp_shop_3d", SHOP_APP_PATH)
+    if SHOP_SPEC is not None and SHOP_SPEC.loader is not None:
+        shop_app_module = importlib.util.module_from_spec(SHOP_SPEC)
+        SHOP_SPEC.loader.exec_module(shop_app_module)
+        shop_app = shop_app_module.app
 
 
 @app.get("/")
@@ -46,12 +47,16 @@ def donate_merch():
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
+    if shop_app is None:
+        return {"error": "Woo Prints is not included in this deployment."}, 503
     return send_from_directory(ROOT / "shop" / "3D", "index.html")
 
 
 @app.get("/shop/3D/builder")
 @app.get("/shop/3D/builder/")
 def woo_prints_builder():
+    if shop_app is None:
+        return {"error": "Woo Prints is not included in this deployment."}, 503
     return send_from_directory(ROOT / "shop" / "3D" / "builder", "index.html")
 
 
@@ -144,10 +149,12 @@ def website_files(path):
     return {"error": "Not found."}, 404
 
 
-app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {
+mounted_apps = {
     "/chat": chat_app,
-    "/shop/3D": shop_app,
-})
+}
+if shop_app is not None:
+    mounted_apps["/shop/3D"] = shop_app
+app.wsgi_app = DispatcherMiddleware(app.wsgi_app, mounted_apps)
 
 
 __all__ = ["app", "socketio"]
