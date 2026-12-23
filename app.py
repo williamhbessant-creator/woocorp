@@ -18,7 +18,19 @@ server_path = next(
 )
 
 if server_path is None:
-    raise RuntimeError("Could not find chat/server.py or woocorpchatserver/server.py")
+    candidates = [
+        path for path in ROOT.rglob("server.py")
+        if path.is_file()
+        and (path.parent / "enhancements.py").is_file()
+        and (path.parent / "templates").is_dir()
+    ]
+    server_path = candidates[0] if candidates else None
+
+if server_path is None:
+    raise RuntimeError(
+        "Could not find the Woocorp chat server. "
+        f"Deployment root: {ROOT}"
+    )
 
 CHAT_DIR = server_path.parent
 if str(CHAT_DIR) not in sys.path:
