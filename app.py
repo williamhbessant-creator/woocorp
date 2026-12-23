@@ -46,6 +46,41 @@ def woo_prints_builder():
     return send_from_directory(ROOT / "shop" / "3D" / "builder", "index.html")
 
 
+@app.get("/woosh")
+@app.get("/woosh/")
+def woosh():
+    return send_from_directory(ROOT / "shop" / "woosh", "index.html")
+
+
+@app.get("/woosh/nature")
+@app.get("/woosh/nature/")
+def woosh_nature():
+    return send_from_directory(ROOT / "shop" / "woosh" / "nature", "index.html")
+
+
+@app.get("/woosh/focus")
+@app.get("/woosh/focus/")
+def woosh_focus():
+    return send_from_directory(ROOT / "shop" / "woosh" / "focus", "index.html")
+
+
+@app.get("/woosh/<path:filename>")
+def woosh_assets(filename):
+    if "/" not in filename:
+        return send_from_directory(ROOT / "shop" / "woosh", filename)
+    return {"error": "Not found."}, 404
+
+
+@app.get("/woosh/nature/<path:filename>")
+def woosh_nature_assets(filename):
+    return send_from_directory(ROOT / "shop" / "woosh" / "nature", filename)
+
+
+@app.get("/woosh/focus/<path:filename>")
+def woosh_focus_assets(filename):
+    return send_from_directory(ROOT / "shop" / "woosh" / "focus", filename)
+
+
 @app.get("/chat")
 @app.get("/chat/")
 def chat_redirect():
