@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Woocorp Chat — Public Chat & AI Assistant</title>
+    <meta name="description" content="Woocorp Chat is a public online chat with WAI, an AI assistant for asking questions and getting help.">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <link rel="canonical" href="https://woocorpchatserver.onrender.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Woocorp Chat — Public Chat & AI Assistant">
+    <meta property="og:description" content="Join Woocorp Chat, a public online chat with WAI, an AI assistant for questions and help.">
+    <meta property="og:url" content="https://woocorpchatserver.onrender.com/">
+    <meta property="og:image" content="https://woocorpchatserver.onrender.com/static/woocorplogo.png">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Woocorp Chat — Public Chat & AI Assistant">
+    <meta name="twitter:description" content="Public online chat with WAI, an AI assistant for questions and help.">
+    <link rel="icon" href="{{ url_for('static', filename='woocorplogo.png') }}" type="image/png">
+    <link id="themeStylesheet" rel="stylesheet" href="{{ url_for('static', filename='darkstyle.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='enhancements.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='home-audio.css') }}">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Woocorp Chat",
+      "url": "https://woocorpchatserver.onrender.com/",
+      "description": "A public online chat with WAI, an AI assistant for questions and help.",
+      "applicationCategory": "CommunicationApplication",
+      "operatingSystem": "Web Browser",
+      "image": "https://woocorpchatserver.onrender.com/static/woocorplogo.png"
+    }
+    </script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Woocorp Chat</h1>
+            <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"><button id="messageSettingsButton" class="message-settings-open-button" type="button" aria-haspopup="dialog" aria-controls="messageSettingsDialog">Message Settings</button><button id="aiOpenButton" class="ai-open-button" type="button">🤖 AI Assistant</button></div>
+        </header>
+
+        <div id="chat-box"></div>
+
+        <div class="controls">
+            <input type="text" id="username" placeholder="Username" maxlength="20" autocomplete="off">
+            <div class="message-composer">
+                <input type="text" id="message" placeholder="Type your message..." maxlength="500" autocomplete="off">
+                <button id="sendButton" type="button">Send</button>
+                <button id="voiceRecordButton" type="button" title="Record a voice message" aria-label="Record a voice message">🎙</button>
+            </div>
+            <button id="themeButton" type="button">
+                <img src="{{ url_for('static', filename='icons8-light-48.png') }}" alt="" class="theme-icon">
+                Theme
+            </button>
+            <button id="clearButton" type="button">Clear Chat</button>
+        </div>
+
+        <section id="messageSettingsDialog" class="message-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="messageSettingsTitle" hidden>
+        <div class="message-settings-panel">
+            <div class="message-settings-header"><h2 id="messageSettingsTitle">Message appearance</h2><button id="closeMessageSettings" type="button" aria-label="Close message settings">×</button></div>
+            <p>Choose the colours used in the actual chat messages.</p>
+            <label class="message-setting-row"><span>Time</span><input id="messageTimeColor" type="color" value="#a6abc1"></label>
+            <label class="message-setting-row"><span>Person</span><input id="messagePersonColor" type="color" value="#b9a5ff"></label>
+            <label class="message-setting-row"><span>Message</span><input id="messageTextColor" type="color" value="#d8c9ff"></label>
+            <div class="message-settings-preview"><small id="messagePreviewTime">08:30</small><strong id="messagePreviewPerson">Your name</strong><span id="messagePreviewText">This is what your chat message will look like.</span></div>
+            <div class="message-settings-actions"><button id="resetMessageColors" type="button">Reset colours</button><button id="saveMessageColors" type="button">Save</button></div>
+            <p id="messageSettingsStatus" class="message-settings-status" role="status"></p>
+        </div>
+    </section>
+
+    <section id="inlineVoiceComposer" class="inline-voice-composer" hidden aria-label="Voice message recorder">
+            <div class="inline-voice-status"><span id="inlineVoiceDot"></span><span id="inlineVoiceStatus" role="status">Ready to record</span><span id="inlineVoiceTimer">00:00</span></div>
+            <audio id="inlineVoicePreview" controls hidden></audio>
+            <div class="inline-voice-actions"><button id="inlineVoiceStop" type="button" disabled>Stop</button><button id="inlineVoiceSend" type="button" disabled>Send voice message</button><button id="inlineVoiceDiscard" type="button" hidden>Discard</button></div>
+        </section>
+    </div>
+
+    <div id="aiOverlay" class="ai-overlay" aria-hidden="true"></div>
+
+    <aside id="aiSidebar" class="ai-sidebar" aria-hidden="true">
+        <div class="ai-header">
+            <div class="ai-brand">
+                <div class="ai-title">WAI</div>
+                <div class="ai-status">AI assistant</div>
+            </div>
+            <div class="ai-header-actions">
+                <button id="newAIChatButton" class="ai-new-button" type="button">+ New Chat</button>
+                <button id="aiCloseButton" class="ai-close-button" type="button">×</button>
+            </div>
+        </div>
+
+        <div class="ai-history-label">Chat History</div>
+        <div id="aiHistory" class="ai-history" aria-label="AI chat history"></div>
+
+        <div class="ai-main">
+            <div id="aiChatTitle" class="ai-chat-title">New Chat</div>
+            <div id="aiMessages" class="ai-messages">
+                <div class="ai-message ai-message-assistant">
+                    <div class="ai-message-name">WAI</div>
+                    <div>Hello! How can I help?</div>
+                </div>
+            </div>
+            <form id="aiForm" class="ai-input-area">
+                <div class="ai-input-row">
+                    <textarea id="aiInput" rows="1" maxlength="2000" placeholder="Ask WAI..." autocomplete="off"></textarea>
+                    <button id="aiSendButton" type="submit">Send</button>
+                </div>
+                <div id="aiUsesRemaining" class="ai-uses-remaining">Loading AI uses remaining...</div>
+            </form>
+        </div>
+    </aside>
+
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="{{ url_for('static', filename='message-settings.js') }}"></script>
+    <script src="{{ url_for('static', filename='bulkdelete.js') }}"></script>
+    <script src="{{ url_for('static', filename='enhancements.js') }}"></script>
+    <script src="{{ url_for('static', filename='paidai.js') }}"></script>
+    <script src="{{ url_for('static', filename='clearfix.js') }}"></script>
+    <script src="{{ url_for('static', filename='audio.js') }}" defer></script>
+</body>
+</html>
