@@ -12,13 +12,13 @@
 
   async function loadPaidAIConfig() {
     try {
-      const response = await fetch("/api/ai/paid/config", { cache: "no-store" });
+      const response = await fetch("/chat/api/ai/paid/config", { cache: "no-store" });
       const data = await response.json();
       if (!response.ok || !data.enabled) return;
 
       const price = (Number(data.price_pence || 0) / 100).toFixed(2);
       const currency = String(data.currency || "gbp").toUpperCase();
-      button.textContent = `Buy ${Number(data.uses) || 0} more AI uses — ${currency} ${price}`;
+      button.textContent = `Buy ${Number(data.uses) || 0} more AI uses â€” ${currency} ${price}`;
       button.hidden = false;
       button.addEventListener("click", startCheckout, { once: false });
     } catch (error) {
@@ -32,7 +32,7 @@
     const oldText = button.textContent;
     button.textContent = "Opening checkout...";
     try {
-      const response = await fetch("/api/ai/paid/checkout", {
+      const response = await fetch("/chat/api/ai/paid/checkout", {
         method: "POST",
         headers: { "Accept": "application/json" }
       });

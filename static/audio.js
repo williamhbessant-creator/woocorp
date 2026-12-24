@@ -51,7 +51,7 @@
         timer.textContent = formatTime(duration);
       });
       recorder.start(250); startedAt = Date.now();
-      button.disabled = true; stopButton.disabled = false; setStatus("Recording… tap Stop when finished");
+      button.disabled = true; stopButton.disabled = false; setStatus("Recordingâ€¦ tap Stop when finished");
       dot.classList.add("recording"); timer.textContent = "00:00";
       timerHandle = setInterval(() => {
         const elapsed = Math.floor((Date.now() - startedAt) / 1000);
@@ -68,7 +68,7 @@
     if (!blob || uploading) return;
     const username = $("username").value.trim();
     if (!username) { setStatus("Enter a username before sending."); $("username").focus(); return; }
-    uploading = true; sendButton.disabled = true; button.disabled = true; setStatus("Sending voice message…");
+    uploading = true; sendButton.disabled = true; button.disabled = true; setStatus("Sending voice messageâ€¦");
     try {
       const form = new FormData();
       const type = blob.type.toLowerCase();
@@ -76,7 +76,7 @@
       form.append("audio", blob, "voice-message." + ext);
       form.append("title", "Voice message");
       form.append("duration_seconds", String(duration));
-      const response = await fetch("/api/audio", {method:"POST", body:form});
+      const response = await fetch("/chat/api/audio", {method:"POST", body:form});
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.message?.url) throw new Error(data.error || "Could not upload voice message.");
       const marker = "[[VOICE_MESSAGE|" + data.message.url + "|" + duration + "]]";

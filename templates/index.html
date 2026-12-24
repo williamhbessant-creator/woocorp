@@ -8,17 +8,17 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <link rel="canonical" href="https://woocorp.onrender.com/chat/">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Woocorp Chat — Public Chat & AI Assistant">
+    <meta property="og:title" content="Woocorp Chat â€” Public Chat & AI Assistant">
     <meta property="og:description" content="Join Woocorp Chat, a public online chat with WAI, an AI assistant for questions and help.">
     <meta property="og:url" content="https://woocorp.onrender.com/chat/">
     <meta property="og:image" content="https://woocorp.onrender.com/static/woocorplogo.png">
     <meta name="twitter:card" content="summary">
-    <meta name="twitter:title" content="Woocorp Chat — Public Chat & AI Assistant">
+    <meta name="twitter:title" content="Woocorp Chat â€” Public Chat & AI Assistant">
     <meta name="twitter:description" content="Public online chat with WAI, an AI assistant for questions and help.">
-    <link rel="icon" href="{{ url_for('static', filename='woocorplogo.png') }}" type="image/png">
-    <link id="themeStylesheet" rel="stylesheet" href="{{ url_for('static', filename='darkstyle.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='enhancements.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='home-audio.css') }}">
+    <link rel="icon" href="/chat/static/woocorplogo.png" type="image/png">
+    <link id="themeStylesheet" rel="stylesheet" href="/chat/static/darkstyle.css">
+    <link rel="stylesheet" href="/chat/static/enhancements.css">
+    <link rel="stylesheet" href="/chat/static/audio.css">
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -36,7 +36,7 @@
     <div class="container">
         <header>
             <h1>Woocorp Chat</h1>
-            <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"><a href="/" style="color:inherit;text-decoration:none;font-size:.85rem;font-weight:700;">← Back to Woocorp</a><button id="messageSettingsButton" class="message-settings-open-button" type="button" aria-haspopup="dialog" aria-controls="messageSettingsDialog">Message Settings</button><button id="aiOpenButton" class="ai-open-button" type="button">🤖 AI Assistant</button></div>
+            <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"><a href="/" style="color:inherit;text-decoration:none;font-size:.85rem;font-weight:700;">â† Back to Woocorp</a><button id="messageSettingsButton" class="message-settings-open-button" type="button" aria-haspopup="dialog" aria-controls="messageSettingsDialog">Message Settings</button><button id="aiOpenButton" class="ai-open-button" type="button">ðŸ¤– AI Assistant</button></div>
         </header>
 
         <div class="group-toolbar">
@@ -49,7 +49,7 @@
             <div class="private-groups-panel">
                 <div class="private-groups-header">
                     <h2 id="privateGroupsTitle">Private Groups</h2>
-                    <button id="closePrivateGroups" type="button" aria-label="Close private groups">×</button>
+                    <button id="closePrivateGroups" type="button" aria-label="Close private groups">Ã—</button>
                 </div>
                 <form id="createPrivateGroupForm">
                     <label for="privateGroupName">Create a group</label>
@@ -78,10 +78,10 @@
             <div class="message-composer">
                 <input type="text" id="message" placeholder="Type your message..." maxlength="500" autocomplete="off">
                 <button id="sendButton" type="button">Send</button>
-                <button id="voiceRecordButton" type="button" title="Record a voice message" aria-label="Record a voice message">🎙</button>
+                <button id="voiceRecordButton" type="button" title="Record a voice message" aria-label="Record a voice message">ðŸŽ™</button>
             </div>
             <button id="themeButton" type="button">
-                <img src="{{ url_for('static', filename='icons8-light-48.png') }}" alt="" class="theme-icon">
+                <img src="/chat/static/icons8-light-48.png" alt="" class="theme-icon">
                 Theme
             </button>
             <button id="clearButton" type="button">Clear Chat</button>
@@ -89,7 +89,7 @@
 
         <section id="messageSettingsDialog" class="message-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="messageSettingsTitle" hidden>
         <div class="message-settings-panel">
-            <div class="message-settings-header"><h2 id="messageSettingsTitle">Message appearance</h2><button id="closeMessageSettings" type="button" aria-label="Close message settings">×</button></div>
+            <div class="message-settings-header"><h2 id="messageSettingsTitle">Message appearance</h2><button id="closeMessageSettings" type="button" aria-label="Close message settings">Ã—</button></div>
             <p>Choose the colours used in the actual chat messages.</p>
             <label class="message-setting-row"><span>Time</span><input id="messageTimeColor" type="color" value="#a6abc1"></label>
             <label class="message-setting-row"><span>Person</span><input id="messagePersonColor" type="color" value="#b9a5ff"></label>
@@ -117,7 +117,7 @@
             </div>
             <div class="ai-header-actions">
                 <button id="newAIChatButton" class="ai-new-button" type="button">+ New Chat</button>
-                <button id="aiCloseButton" class="ai-close-button" type="button">×</button>
+                <button id="aiCloseButton" class="ai-close-button" type="button">Ã—</button>
             </div>
         </div>
 
@@ -143,12 +143,12 @@
     </aside>
 
     <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
-    <script src="{{ url_for('static', filename='message-settings.js') }}"></script>
-    <script src="{{ url_for('static', filename='bulkdelete.js') }}"></script>
-    <script src="{{ url_for('static', filename='enhancements.js') }}"></script>
-    <script src="{{ url_for('static', filename='paidai.js') }}"></script>
-    <script src="{{ url_for('static', filename='clearfix.js') }}"></script>
-    <script src="{{ url_for('static', filename='audio.js') }}" defer></script>
+    <script src="/chat/static/script.js"></script>
+    <script src="/chat/static/message-settings.js"></script>
+    <script src="/chat/static/bulkdelete.js"></script>
+    <script src="/chat/static/enhancements.js"></script>
+    <script src="/chat/static/paidai.js"></script>
+    <script src="/chat/static/clearfix.js"></script>
+    <script src="/chat/static/audio.js" defer></script>
 </body>
 </html>

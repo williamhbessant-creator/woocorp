@@ -44,13 +44,15 @@ AI_REQUIRED_MESSAGES = 2
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "development-secret")
-socketio = SocketIO(app, cors_allowed_origins="*", path="/chat/socket.io", async_mode="threading")
+socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
 openai_client = OpenAI(api_key=AI_KEY) if AI_KEY else None
 
 private_groups_lock = Lock()
 private_groups = {}
 private_sid_rooms = {}
 private_next_id = 1
+public_messages = []
+public_next_id = 1
 
 
 @app.get("/api/health")
@@ -452,6 +454,9 @@ def send_history():
             if group:
                 emit("chat_history", group["messages"])
                 return
+    if supabase is None:
+        emit("chat_history", public_messages)
+        return
     try:
         response = (supabase.table("messageport5555").select("id, username, message, timestamp, protected, owner_ip_hash").order("id").limit(500).execute())
         rows = [
@@ -466,6 +471,7 @@ def send_history():
 
 @socketio.on("send_message")
 def handle_message(data):
+    code = private_sid_rooms.get(request.sid)
     try:
         username = str(data.get("username", "")).strip()[:20]
         message = str(data.get("message", "")).strip()[:500]
@@ -505,6 +511,20 @@ def handle_message(data):
                 to=code,
             )
             emit("message_count_updated", {"message_count": 0, "required_messages": AI_REQUIRED_MESSAGES})
+            return
+        if supabase is None:
+            global public_next_id
+            public_next_id += 1
+            row_id = public_next_id
+            public_messages.append([row_id, username, message, timestamp, False, True])
+            if len(public_messages) > 500:
+                del public_messages[0]
+            socketio.emit(
+                "new_message",
+                {"id": row_id, "username": username, "message": message,
+                 "timestamp": timestamp, "protected": False, "can_manage": True},
+            )
+            emit("message_count_updated", {"message_count": len(public_messages), "required_messages": AI_REQUIRED_MESSAGES})
             return
         supabase.table("messageport5555").insert({"username": username, "message": message, "timestamp": timestamp, "owner_ip_hash": owner_hash}).execute()
         result = (supabase.table("messageport5555").select("id, username, message, timestamp, protected, owner_ip_hash").eq("username", username).eq("message", message).eq("timestamp", timestamp).eq("owner_ip_hash", owner_hash).order("id", desc=True).limit(1).execute())
@@ -599,6 +619,10 @@ def clear_history():
                 return
             group["messages"] = []
         socketio.emit("history_cleared", to=code)
+        return
+    if supabase is None:
+        public_messages.clear()
+        socketio.emit("history_cleared")
         return
     try:
         supabase.table("messageport5555").delete().eq("protected", False).execute()
