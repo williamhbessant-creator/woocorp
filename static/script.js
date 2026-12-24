@@ -1,4 +1,5 @@
-window.socket = io({
+window.socket = io("/chat", {
+    path: "/chat/socket.io",
     transports: ["websocket", "polling"],
     reconnection: true,
     reconnectionAttempts: Infinity,
@@ -176,3 +177,143 @@ sendButton.addEventListener("click", () => { socket.emit("send_message", { usern
 message.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendButton.click(); } });
 clearButton.addEventListener("click", () => socket.emit("clear_chat"));
 loadAIUses();
+
+const privateGroupsButton = document.getElementById("privateGroupsButton");
+const privateGroupsDialog = document.getElementById("privateGroupsDialog");
+const closePrivateGroups = document.getElementById("closePrivateGroups");
+const publicChatButton = document.getElementById("publicChatButton");
+const activeChatName = document.getElementById("activeChatName");
+const createPrivateGroupForm = document.getElementById("createPrivateGroupForm");
+const joinPrivateGroupForm = document.getElementById("joinPrivateGroupForm");
+const privateGroupName = document.getElementById("privateGroupName");
+const privateGroupCode = document.getElementById("privateGroupCode");
+const privateGroupsList = document.getElementById("privateGroupsList");
+const privateGroupsStatus = document.getElementById("privateGroupsStatus");
+let activePrivateGroupCode = null;
+
+function openPrivateGroups() {
+    privateGroupsDialog.hidden = false;
+    loadPrivateGroups();
+}
+
+function closePrivateGroupsDialog() {
+    privateGroupsDialog.hidden = true;
+}
+
+async function loadPrivateGroups() {
+    try {
+        const response = await fetch("/chat/api/groups", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load private groups.");
+        renderPrivateGroups(data.groups || []);
+    } catch (error) {
+        privateGroupsStatus.textContent = error.message;
+    }
+}
+
+function renderPrivateGroups(groups) {
+    privateGroupsList.innerHTML = "";
+    if (!groups.length) {
+        const empty = document.createElement("div");
+        empty.className = "private-groups-empty";
+        empty.textContent = "No private groups yet.";
+        privateGroupsList.appendChild(empty);
+        return;
+    }
+    groups.forEach(group => {
+        const row = document.createElement("div");
+        row.className = "private-group-row";
+        const info = document.createElement("div");
+        info.className = "private-group-info";
+        const name = document.createElement("strong");
+        name.textContent = group.name;
+        const details = document.createElement("small");
+        details.textContent = `Code: ${group.code} · ${group.member_count} member${group.member_count === 1 ? "" : "s"}`;
+        info.append(name, details);
+        const open = document.createElement("button");
+        open.type = "button";
+        open.textContent = "Open";
+        open.addEventListener("click", () => enterPrivateGroup(group));
+        row.append(info, open);
+        privateGroupsList.appendChild(row);
+    });
+}
+
+function enterPrivateGroup(group) {
+    activePrivateGroupCode = group.code;
+    activeChatName.textContent = group.name;
+    publicChatButton.classList.remove("active");
+    privateGroupsDialog.hidden = true;
+    socket.emit("join_private_group", { code: group.code });
+}
+
+privateGroupsButton?.addEventListener("click", openPrivateGroups);
+closePrivateGroups?.addEventListener("click", closePrivateGroupsDialog);
+privateGroupsDialog?.addEventListener("click", event => {
+    if (event.target === privateGroupsDialog) closePrivateGroupsDialog();
+});
+
+createPrivateGroupForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = privateGroupName.value.trim();
+    if (!name) return;
+    try {
+        const response = await fetch("/chat/api/groups", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not create the group.");
+        privateGroupName.value = "";
+        privateGroupsStatus.textContent = `Invite code: ${data.group.code}`;
+        await loadPrivateGroups();
+        enterPrivateGroup(data.group);
+    } catch (error) {
+        privateGroupsStatus.textContent = error.message;
+    }
+});
+
+joinPrivateGroupForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const code = privateGroupCode.value.trim();
+    if (!code) return;
+    try {
+        const response = await fetch("/chat/api/groups/join", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not join the group.");
+        privateGroupCode.value = "";
+        await loadPrivateGroups();
+        enterPrivateGroup(data.group);
+    } catch (error) {
+        privateGroupsStatus.textContent = error.message;
+    }
+});
+
+publicChatButton?.addEventListener("click", () => {
+    activePrivateGroupCode = null;
+    activeChatName.textContent = "Public Chat";
+    publicChatButton.classList.add("active");
+    socket.emit("leave_private_group");
+    socket.emit("request_history");
+});
+
+socket.on("private_group_joined", group => {
+    activePrivateGroupCode = group.code;
+    activeChatName.textContent = group.name;
+    publicChatButton.classList.remove("active");
+});
+
+socket.on("private_group_left", () => {
+    activePrivateGroupCode = null;
+    activeChatName.textContent = "Public Chat";
+    publicChatButton.classList.add("active");
+});
+
+socket.on("group_action_error", data => {
+    alert(data.error || "Private group action failed.");
+});

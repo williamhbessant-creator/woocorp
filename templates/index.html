@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Woocorp Chat — Public Chat & AI Assistant</title>
+    <title>Woocorp Chat</title>
     <meta name="description" content="Woocorp Chat is a public online chat with WAI, an AI assistant for asking questions and getting help.">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-    <link rel="canonical" href="https://woocorpchatserver.onrender.com/">
+    <link rel="canonical" href="https://woocorp.onrender.com/chat/">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Woocorp Chat — Public Chat & AI Assistant">
     <meta property="og:description" content="Join Woocorp Chat, a public online chat with WAI, an AI assistant for questions and help.">
-    <meta property="og:url" content="https://woocorpchatserver.onrender.com/">
-    <meta property="og:image" content="https://woocorpchatserver.onrender.com/static/woocorplogo.png">
+    <meta property="og:url" content="https://woocorp.onrender.com/chat/">
+    <meta property="og:image" content="https://woocorp.onrender.com/static/woocorplogo.png">
     <meta name="twitter:card" content="summary">
     <meta name="twitter:title" content="Woocorp Chat — Public Chat & AI Assistant">
     <meta name="twitter:description" content="Public online chat with WAI, an AI assistant for questions and help.">
@@ -24,11 +24,11 @@
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "Woocorp Chat",
-      "url": "https://woocorpchatserver.onrender.com/",
+      "url": "https://woocorp.onrender.com/chat/",
       "description": "A public online chat with WAI, an AI assistant for questions and help.",
       "applicationCategory": "CommunicationApplication",
       "operatingSystem": "Web Browser",
-      "image": "https://woocorpchatserver.onrender.com/static/woocorplogo.png"
+      "image": "https://woocorp.onrender.com/chat/static/woocorplogo.png"
     }
     </script>
 </head>
@@ -38,6 +38,38 @@
             <h1>Woocorp Chat</h1>
             <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end"><a href="/" style="color:inherit;text-decoration:none;font-size:.85rem;font-weight:700;">← Back to Woocorp</a><button id="messageSettingsButton" class="message-settings-open-button" type="button" aria-haspopup="dialog" aria-controls="messageSettingsDialog">Message Settings</button><button id="aiOpenButton" class="ai-open-button" type="button">🤖 AI Assistant</button></div>
         </header>
+
+        <div class="group-toolbar">
+            <button id="privateGroupsButton" type="button">Private Groups</button>
+            <button id="publicChatButton" type="button" class="active">Public Chat</button>
+            <span id="activeChatName">Public Chat</span>
+        </div>
+
+        <section id="privateGroupsDialog" class="private-groups-dialog" role="dialog" aria-modal="true" aria-labelledby="privateGroupsTitle" hidden>
+            <div class="private-groups-panel">
+                <div class="private-groups-header">
+                    <h2 id="privateGroupsTitle">Private Groups</h2>
+                    <button id="closePrivateGroups" type="button" aria-label="Close private groups">×</button>
+                </div>
+                <form id="createPrivateGroupForm">
+                    <label for="privateGroupName">Create a group</label>
+                    <div class="private-groups-row">
+                        <input id="privateGroupName" maxlength="40" placeholder="Group name" autocomplete="off" required>
+                        <button type="submit">Create</button>
+                    </div>
+                </form>
+                <form id="joinPrivateGroupForm">
+                    <label for="privateGroupCode">Join with invite code</label>
+                    <div class="private-groups-row">
+                        <input id="privateGroupCode" maxlength="12" placeholder="Invite code" autocomplete="off" required>
+                        <button type="submit">Join</button>
+                    </div>
+                </form>
+                <div class="private-groups-list-header">Your groups</div>
+                <div id="privateGroupsList" class="private-groups-list"></div>
+                <p id="privateGroupsStatus" class="private-groups-status" role="status"></p>
+            </div>
+        </section>
 
         <div id="chat-box"></div>
 

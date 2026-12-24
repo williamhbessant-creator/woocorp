@@ -6,6 +6,8 @@ from supabase import create_client
 from openai import OpenAI
 import hashlib
 import uuid
+import secrets
+from threading import Lock
 
 try:
     from .ai_history import (
@@ -42,8 +44,13 @@ AI_REQUIRED_MESSAGES = 2
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "development-secret")
-socketio = SocketIO(app, cors_allowed_origins="*")
+socketio = SocketIO(app, cors_allowed_origins="*", path="/chat/socket.io", async_mode="threading")
 openai_client = OpenAI(api_key=AI_KEY) if AI_KEY else None
+
+private_groups_lock = Lock()
+private_groups = {}
+private_sid_rooms = {}
+private_next_id = 1
 
 
 @app.get("/api/health")
@@ -56,6 +63,69 @@ def health():
     if missing:
         return jsonify({"status": "degraded", "missing": missing})
     return jsonify({"status": "ok"})
+
+
+def public_private_group(group):
+    return {
+        "code": group["code"],
+        "name": group["name"],
+        "member_count": len(group["members"]),
+    }
+
+
+def private_owner_id():
+    return ai_user_id()
+
+
+@app.get("/api/groups")
+def list_private_groups():
+    owner_id = private_owner_id()
+    with private_groups_lock:
+        groups = [
+            public_private_group(group)
+            for group in private_groups.values()
+            if owner_id in group["members"]
+        ]
+    return jsonify({"groups": groups})
+
+
+@app.post("/api/groups")
+def create_private_group():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:40]
+    if not name:
+        return jsonify({"error": "Give the group a name."}), 400
+
+    owner_id = private_owner_id()
+    with private_groups_lock:
+        code = secrets.token_urlsafe(5).replace("-", "").replace("_", "").upper()[:8]
+        while code in private_groups:
+            code = secrets.token_urlsafe(5).replace("-", "").replace("_", "").upper()[:8]
+        private_groups[code] = {
+            "code": code,
+            "name": name,
+            "owner": owner_id,
+            "members": {owner_id},
+            "messages": [],
+        }
+        group = private_groups[code]
+    return jsonify({"group": public_private_group(group)}), 201
+
+
+@app.post("/api/groups/join")
+def join_private_group():
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", "")).strip().upper().replace(" ", "")
+    if not code:
+        return jsonify({"error": "Enter a group invite code."}), 400
+
+    owner_id = private_owner_id()
+    with private_groups_lock:
+        group = private_groups.get(code)
+        if group is None:
+            return jsonify({"error": "That private group was not found."}), 404
+        group["members"].add(owner_id)
+    return jsonify({"group": public_private_group(group)})
 
 
 def ai_user_id():
@@ -346,8 +416,42 @@ def ai_assistant():
         print("AI request failed:", repr(error))
         return jsonify({"error": "The AI assistant could not get a response."}), 502
 
+@socketio.on("join_private_group")
+def join_private_group_socket(data):
+    code = str(data.get("code", "")).strip().upper().replace(" ", "")
+    owner_id = private_owner_id()
+    with private_groups_lock:
+        group = private_groups.get(code)
+        if group is None:
+            emit("group_action_error", {"error": "That private group was not found."})
+            return
+        group["members"].add(owner_id)
+        for sid, room_code in list(private_sid_rooms.items()):
+            if sid == request.sid:
+                socketio.leave_room(room_code, sid=sid)
+        private_sid_rooms[request.sid] = code
+    socketio.join_room(code, sid=request.sid)
+    emit("private_group_joined", public_private_group(group))
+    emit("chat_history", group["messages"])
+
+
+@socketio.on("leave_private_group")
+def leave_private_group_socket():
+    code = private_sid_rooms.pop(request.sid, None)
+    if code:
+        socketio.leave_room(code, sid=request.sid)
+    emit("private_group_left", {"left": True})
+
+
 @socketio.on("request_history")
 def send_history():
+    code = private_sid_rooms.get(request.sid)
+    if code:
+        with private_groups_lock:
+            group = private_groups.get(code)
+            if group:
+                emit("chat_history", group["messages"])
+                return
     try:
         response = (supabase.table("messageport5555").select("id, username, message, timestamp, protected, owner_ip_hash").order("id").limit(500).execute())
         rows = [
@@ -371,6 +475,37 @@ def handle_message(data):
             emit("message_action_error", {"error": "Please enter a message."}); return
         timestamp = datetime.now().strftime("%H:%M:%S")
         owner_hash = message_owner_id()
+        code = private_sid_rooms.get(request.sid)
+        if code:
+            global private_next_id
+            with private_groups_lock:
+                group = private_groups.get(code)
+                if group is None or owner_hash not in group["members"]:
+                    emit("message_action_error", {"error": "You are no longer a member of this group."})
+                    return
+                private_next_id += 1
+                row = {
+                    "id": private_next_id,
+                    "username": username,
+                    "message": message,
+                    "timestamp": timestamp,
+                    "protected": False,
+                    "owner_hash": owner_hash,
+                }
+                group["messages"].append([
+                    row["id"], row["username"], row["message"], row["timestamp"],
+                    False, True,
+                ])
+                if len(group["messages"]) > 500:
+                    del group["messages"][0]
+            socketio.emit(
+                "new_message",
+                {"id": row["id"], "username": username, "message": message,
+                 "timestamp": timestamp, "protected": False, "can_manage": True},
+                to=code,
+            )
+            emit("message_count_updated", {"message_count": 0, "required_messages": AI_REQUIRED_MESSAGES})
+            return
         supabase.table("messageport5555").insert({"username": username, "message": message, "timestamp": timestamp, "owner_ip_hash": owner_hash}).execute()
         result = (supabase.table("messageport5555").select("id, username, message, timestamp, protected, owner_ip_hash").eq("username", username).eq("message", message).eq("timestamp", timestamp).eq("owner_ip_hash", owner_hash).order("id", desc=True).limit(1).execute())
         if not result.data: raise RuntimeError("Message was inserted but could not be read back from Supabase.")
@@ -444,14 +579,38 @@ def toggle_message_protection(data):
         emit("message_action_error", {"error": f"Could not change message protection: {error}"})
 
 
+@socketio.on("disconnect")
+def disconnect_private_group():
+    private_sid_rooms.pop(request.sid, None)
+
+
 @socketio.on("clear_history")
 def clear_history():
+    code = private_sid_rooms.get(request.sid)
+    if code:
+        owner_id = private_owner_id()
+        with private_groups_lock:
+            group = private_groups.get(code)
+            if group is None:
+                emit("message_action_error", {"error": "This group no longer exists."})
+                return
+            if owner_id != group["owner"]:
+                emit("message_action_error", {"error": "Only the group owner can clear it."})
+                return
+            group["messages"] = []
+        socketio.emit("history_cleared", to=code)
+        return
     try:
         supabase.table("messageport5555").delete().eq("protected", False).execute()
         socketio.emit("history_cleared")
     except Exception as error:
         print("Clear history failed:", repr(error))
         emit("message_action_error", {"error": f"Could not clear the chat: {error}"})
+
+
+@socketio.on("clear_chat")
+def clear_chat():
+    clear_history()
 
 
 # Register the live presence, typing, reactions, and WAI memory Socket.IO/HTTP features.
