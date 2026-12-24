@@ -20,3 +20,5 @@ create policy "Anyone can view active patrons"
   on public.woocorp_patrons
   for select
   using (status = 'active');
+
+grant select on table public.woocorp_patrons to anon, authenticated;

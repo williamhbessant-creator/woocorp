@@ -2,6 +2,10 @@ document.documentElement.classList.add("patrons-ready");
 
 const list = document.getElementById("patronsList");
 
+if (new URLSearchParams(window.location.search).get("refresh") === "patron") {
+    setTimeout(loadPatrons, 1000);
+}
+
 async function loadPatrons() {
     if (!list) return;
     list.textContent = "Loading patrons...";

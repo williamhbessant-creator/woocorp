@@ -54,7 +54,22 @@ def homepage():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    missing = []
+    for name in (
+        "STRIPE_SECRET_KEY",
+        "SUPABASE_URL",
+        "SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_SECRET_KEY",
+        "STRIPE_DONATION_WEBHOOK_SECRET",
+    ):
+        if not os.environ.get(name, "").strip():
+            missing.append(name)
+    return jsonify(
+        {
+            "status": "ok" if not missing else "degraded",
+            "missing_donation_settings": missing,
+        }
+    )
 
 
 @app.get("/general.css")
@@ -180,7 +195,7 @@ def donations_checkout():
                     "monthly_amount_pence": str(amount_pence),
                 },
             },
-            success_url=request.host_url.rstrip("/") + "/donate/?donation=success",
+            success_url=request.host_url.rstrip("/") + "/patrons/?refresh=patron",
             cancel_url=request.host_url.rstrip("/") + "/donate/?donation=cancelled",
         )
         return jsonify(url=session.url)
@@ -192,11 +207,30 @@ def donations_checkout():
 @app.post("/api/donations/webhook")
 def donations_webhook():
     stripe_secret = os.environ.get("STRIPE_SECRET_KEY", "").strip()
-    webhook_secret = os.environ.get("STRIPE_DONATION_WEBHOOK_SECRET", "").strip()
+    webhook_secret = (
+        os.environ.get("STRIPE_DONATION_WEBHOOK_SECRET", "").strip()
+        or os.environ.get("STRIPE_WEBHOOK_SECRET", "").strip()
+    )
     project_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-    secret_key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
-    if not stripe_secret or not webhook_secret or not project_url or not secret_key:
-        return jsonify(error="Patron webhook is not configured."), 503
+    secret_key = (
+        os.environ.get("SUPABASE_SECRET_KEY", "").strip()
+        or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    )
+    missing = []
+    if not stripe_secret:
+        missing.append("STRIPE_SECRET_KEY")
+    if not webhook_secret:
+        missing.append("STRIPE_DONATION_WEBHOOK_SECRET or STRIPE_WEBHOOK_SECRET")
+    if not project_url:
+        missing.append("SUPABASE_URL")
+    if not secret_key:
+        missing.append("SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY")
+    if missing:
+        app.logger.error("Patron webhook configuration missing: %s", ", ".join(missing))
+        return jsonify(
+            error="Patron webhook is not configured.",
+            missing=missing,
+        ), 503
 
     stripe.api_key = stripe_secret
     signature = request.headers.get("Stripe-Signature", "")
@@ -207,7 +241,11 @@ def donations_webhook():
     except stripe.error.SignatureVerificationError:
         return jsonify(error="Invalid Stripe signature."), 400
 
-    if event["type"] not in {"checkout.session.completed", "customer.subscription.deleted"}:
+    if event["type"] not in {
+        "checkout.session.completed",
+        "invoice.paid",
+        "customer.subscription.deleted",
+    }:
         return jsonify(received=True)
 
     from urllib.request import Request, urlopen
@@ -249,6 +287,43 @@ def donations_webhook():
         except Exception as error:
             app.logger.error("Could not save patron: %s", error)
             return jsonify(error="Could not save patron."), 500
+
+    if event["type"] == "invoice.paid":
+        invoice = event["data"]["object"]
+        subscription_id = str(invoice.get("subscription") or "").strip()
+        if subscription_id:
+            try:
+                subscription = stripe.Subscription.retrieve(subscription_id)
+                subscription_metadata = subscription.get("metadata") or {}
+                name = re.sub(
+                    r"\s+",
+                    " ",
+                    str(subscription_metadata.get("patron_name", "")).strip(),
+                )[:60]
+                amount_pence = int(subscription_metadata.get("monthly_amount_pence", "0") or 0)
+                if name and amount_pence >= 100:
+                    patron = {
+                        "name": name,
+                        "monthly_amount": amount_pence,
+                        "stripe_subscription_id": subscription_id,
+                        "stripe_customer_id": str(invoice.get("customer") or ""),
+                        "status": "active",
+                    }
+                    patron_request = Request(
+                        f"{project_url}/rest/v1/woocorp_patrons?on_conflict=stripe_subscription_id",
+                        data=json.dumps(patron).encode("utf-8"),
+                        headers={
+                            "apikey": secret_key,
+                            "Authorization": f"Bearer {secret_key}",
+                            "Content-Type": "application/json",
+                            "Prefer": "resolution=merge-duplicates,return=minimal",
+                        },
+                        method="POST",
+                    )
+                    with urlopen(patron_request, timeout=10):
+                        pass
+            except Exception as error:
+                app.logger.error("Could not save paid invoice patron: %s", error)
 
     if event["type"] == "customer.subscription.deleted":
         subscription = event["data"]["object"]
