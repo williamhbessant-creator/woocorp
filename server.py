@@ -7,6 +7,8 @@ from openai import OpenAI
 import hashlib
 import uuid
 import secrets
+import re
+import unicodedata
 from threading import Lock
 
 try:
@@ -59,6 +61,60 @@ private_sid_rooms = {}
 private_next_id = 1
 public_messages = []
 public_next_id = 1
+
+DEFAULT_BLOCKED_CHAT_WORDS = (
+    "fuck",
+    "fucking",
+    "motherfucker",
+    "shit",
+    "bullshit",
+    "bitch",
+    "bastard",
+    "cunt",
+    "cock",
+    "dick",
+    "pussy",
+    "crap",
+)
+
+def blocked_chat_words():
+    return DEFAULT_BLOCKED_CHAT_WORDS
+
+
+def normalize_chat_text(text):
+    normalized = unicodedata.normalize("NFKD", str(text).casefold())
+    normalized = "".join(char for char in normalized if not unicodedata.combining(char))
+    substitutions = str.maketrans({
+        "@": "a",
+        "*": "u",
+        "4": "a",
+        "8": "b",
+        "3": "e",
+        "1": "i",
+        "!": "i",
+        "0": "o",
+        "5": "s",
+        "$": "s",
+        "7": "t",
+    })
+    normalized = normalized.translate(substitutions)
+    normalized = re.sub(r"([a-z])\1+", r"\1", normalized)
+    compact = re.sub(r"[^a-z0-9]+", "", normalized)
+    normalized = re.sub(r"[^a-z0-9]+", " ", normalized).strip()
+    return normalized, compact
+
+
+def contains_blocked_chat_word(text):
+    normalized, compact = normalize_chat_text(text)
+    for word in blocked_chat_words():
+        _, normalized_word = normalize_chat_text(word)
+        if not normalized_word:
+            continue
+        if normalized_word in compact:
+            return True
+        if re.search(rf"(?<![a-z0-9]){re.escape(normalized_word)}(?![a-z0-9])", normalized):
+            return True
+    return False
 
 
 @app.get("/api/health")
@@ -578,6 +634,9 @@ def handle_message(data):
             emit("message_action_error", {"error": "Please enter a username."}); return
         if not message:
             emit("message_action_error", {"error": "Please enter a message."}); return
+        if contains_blocked_chat_word(message):
+            emit("message_action_error", {"error": "Your message was not sent because it contains inappropriate language."})
+            return
         timestamp = datetime.now().strftime("%H:%M:%S")
         owner_hash = message_owner_id()
         code = private_sid_rooms.get(request.sid)
