@@ -238,6 +238,12 @@
     font-weight: 800;
 }
 
+.card-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+}
+
 .card-chat {
     background: linear-gradient(145deg, #fff 60%, #eeeaff);
 }
@@ -248,6 +254,55 @@
 
 .card-donate {
     background: linear-gradient(145deg, #fff 60%, #ffecef);
+}
+
+.split-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    padding: 0;
+}
+
+.split-card-side {
+    position: relative;
+    min-width: 0;
+    padding: 32px;
+    border-radius: 23px;
+}
+
+.split-card-side + .split-card-side {
+    border-left: 1px solid var(--line);
+}
+
+.split-card-side:hover {
+    background: rgba(108, 92, 231, 0.035);
+}
+
+.split-card-side .card-icon {
+    width: 58px;
+    height: 58px;
+    right: 18px;
+    top: 18px;
+    font-size: 1.55rem;
+}
+
+.split-card-side h3 {
+    margin-top: 58px;
+}
+
+@media (max-width: 760px) {
+    .split-card {
+        grid-template-columns: 1fr;
+    }
+
+    .split-card-side {
+        padding: 26px;
+    }
+
+    .split-card-side + .split-card-side {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+    }
 }
 
 .card-woosh {
