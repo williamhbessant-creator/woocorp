@@ -1,17 +1,39 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <link rel="stylesheet" href="general.css../">
-        <link rel="stylesheet" href="styles.css">
+        <title>Donate to Woocorp</title>
+        <meta name="description" content="Become a monthly Woocorp patron.">
+        <link rel="stylesheet" href="/general.css">
+        <link rel="stylesheet" href="/donate/styles.css">
     </head>
     <body>
     <nav style="position:fixed;z-index:1000;left:16px;top:16px;display:flex;gap:8px;">
         <a href="/" style="padding:10px 14px;border-radius:999px;background:#fff;color:#111;border:1px solid #ddd;text-decoration:none;font-family:sans-serif;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.12)">← Woocorp home</a>
         <a href="/patrons/" style="padding:10px 14px;border-radius:999px;background:#fff;color:#111;border:1px solid #ddd;text-decoration:none;font-family:sans-serif;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.12)">View Patrons</a>
     </nav>
-    <p>Welcome to my website!</p>
-     
+    <main class="donate-page">
+        <section class="donate-card">
+            <p class="donate-kicker">Monthly support</p>
+            <h1>Become a Woocorp Patron</h1>
+            <p class="donate-copy">Choose a monthly amount and add your display name. Your name will appear on the Patrons page after payment is confirmed.</p>
+            <form id="patronForm">
+                <label for="patronName">Display name</label>
+                <input id="patronName" name="name" maxlength="60" autocomplete="name" required placeholder="Your name">
+
+                <label for="patronAmount">Monthly amount</label>
+                <div class="amount-row">
+                    <span>GBP</span>
+                    <input id="patronAmount" name="amount" type="number" min="1" max="100" step="1" value="5" required>
+                </div>
+                <small>Recurring monthly payment. Cancel at any time through Stripe.</small>
+
+                <button id="patronSubmit" type="submit">Continue to secure checkout</button>
+                <p id="patronStatus" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+    </main>
+    <script src="/donate/script.js"></script>
     </body>
 </html>

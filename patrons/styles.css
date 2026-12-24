@@ -7,4 +7,7 @@ body { background: #101329; color: #f7f8fc; }
 .patrons-hero h1 { margin: 12px 0; font-size: clamp(3.5rem, 10vw, 7rem); letter-spacing: -.07em; line-height: .9; }
 .patrons-hero p:not(.patrons-kicker) { max-width: 560px; margin: 24px auto 30px; color: #cfd3e8; line-height: 1.7; }
 .patrons-action { display: inline-flex; min-height: 48px; align-items: center; padding: 0 18px; border-radius: 999px; background: #fff; color: #101329; font-weight: 800; }
+.patrons-list { width: min(720px, 100%); display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px auto 0; }
+.patron-card { display: grid; gap: 5px; padding: 18px; border: 1px solid rgba(255,255,255,.12); border-radius: 16px; background: rgba(255,255,255,.07); text-align: center; }
+.patron-card span { color: #aaa2ff; font-size: .85rem; }
 @media (max-width: 600px) { .patrons-page { align-items: start; padding-top: 120px; } }

@@ -2,8 +2,12 @@
 
 from pathlib import Path
 import importlib.util
+import json
+import os
+import re
 
-from flask import Flask, Response, jsonify, redirect, send_from_directory
+import stripe
+from flask import Flask, Response, jsonify, redirect, request, send_from_directory
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 from server import app as chat_app
@@ -65,6 +69,17 @@ def donate_merch():
     return send_from_directory(ROOT / "donate" / "merch", "index.html")
 
 
+@app.get("/donate/<path:filename>")
+def donate_assets(filename):
+    asset = (ROOT / "donate" / filename).resolve()
+    donate_dir = (ROOT / "donate").resolve()
+    if donate_dir not in asset.parents and asset != donate_dir:
+        return {"error": "Not found."}, 404
+    if asset.is_file():
+        return send_from_directory(donate_dir, filename)
+    return {"error": "Not found."}, 404
+
+
 @app.get("/patrons")
 @app.get("/patrons/")
 def patrons():
@@ -85,6 +100,169 @@ def patrons_assets(filename):
     return {"error": "Not found."}, 404
 
 
+@app.get("/api/patrons")
+def patrons_api():
+    project_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    publishable_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "").strip()
+    if not project_url or not publishable_key:
+        return jsonify(patrons=[]), 200
+    try:
+        from urllib.request import Request, urlopen
+
+        request_url = (
+            f"{project_url}/rest/v1/woocorp_patrons"
+            "?select=name,monthly_amount,status,created_at"
+            "&status=eq.active&order=created_at.desc&limit=200"
+        )
+        upstream = Request(
+            request_url,
+            headers={
+                "apikey": publishable_key,
+                "Authorization": f"Bearer {publishable_key}",
+            },
+        )
+        with urlopen(upstream, timeout=8) as response:
+            rows = json.loads(response.read().decode("utf-8"))
+        return jsonify(patrons=rows if isinstance(rows, list) else [])
+    except Exception as error:
+        app.logger.error("Could not load patrons: %s", error)
+        return jsonify(patrons=[]), 200
+
+
+@app.post("/api/donations/checkout")
+def donations_checkout():
+    payload = request.get_json(silent=True) or {}
+    name = re.sub(r"\s+", " ", str(payload.get("name", "")).strip())[:60]
+    try:
+        amount_pence = int(payload.get("amount_pence"))
+    except (TypeError, ValueError):
+        return jsonify(error="Enter a valid monthly amount."), 400
+
+    if not name:
+        return jsonify(error="Enter the name to display as a patron."), 400
+    if amount_pence < 100 or amount_pence > 10000:
+        return jsonify(error="Monthly donations must be between GBP 1 and GBP 100."), 400
+
+    stripe_secret = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+    if not stripe_secret:
+        return jsonify(error="Recurring donations are not configured yet."), 503
+
+    stripe.api_key = stripe_secret
+    try:
+        session = stripe.checkout.Session.create(
+            mode="subscription",
+            line_items=[{
+                "price_data": {
+                    "currency": "gbp",
+                    "unit_amount": amount_pence,
+                    "recurring": {"interval": "month"},
+                    "product_data": {"name": "Woocorp Monthly Patron"},
+                },
+                "quantity": 1,
+            }],
+            metadata={
+                "patron_name": name,
+                "monthly_amount_pence": str(amount_pence),
+            },
+            subscription_data={
+                "metadata": {
+                    "patron_name": name,
+                    "monthly_amount_pence": str(amount_pence),
+                },
+            },
+            success_url=request.host_url.rstrip("/") + "/donate/?donation=success",
+            cancel_url=request.host_url.rstrip("/") + "/donate/?donation=cancelled",
+        )
+        return jsonify(url=session.url)
+    except stripe.StripeError as error:
+        app.logger.error("Stripe patron subscription creation failed: %s", error)
+        return jsonify(error="Could not start recurring checkout."), 502
+
+
+@app.post("/api/donations/webhook")
+def donations_webhook():
+    stripe_secret = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+    webhook_secret = os.environ.get("STRIPE_DONATION_WEBHOOK_SECRET", "").strip()
+    project_url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    secret_key = os.environ.get("SUPABASE_SECRET_KEY", "").strip()
+    if not stripe_secret or not webhook_secret or not project_url or not secret_key:
+        return jsonify(error="Patron webhook is not configured."), 503
+
+    stripe.api_key = stripe_secret
+    signature = request.headers.get("Stripe-Signature", "")
+    try:
+        event = stripe.Webhook.construct_event(request.get_data(), signature, webhook_secret)
+    except ValueError:
+        return jsonify(error="Invalid webhook payload."), 400
+    except stripe.error.SignatureVerificationError:
+        return jsonify(error="Invalid Stripe signature."), 400
+
+    if event["type"] not in {"checkout.session.completed", "customer.subscription.deleted"}:
+        return jsonify(received=True)
+
+    from urllib.request import Request, urlopen
+
+    if event["type"] == "checkout.session.completed":
+        session = event["data"]["object"]
+        metadata = session.get("metadata") or {}
+        name = re.sub(r"\s+", " ", str(metadata.get("patron_name", "")).strip())[:60]
+        try:
+            amount_pence = int(metadata.get("monthly_amount_pence", "0"))
+        except (TypeError, ValueError):
+            amount_pence = 0
+        subscription_id = session.get("subscription")
+        customer_id = session.get("customer")
+        if not name or amount_pence < 100 or not subscription_id:
+            return jsonify(received=True)
+
+        patron = {
+            "name": name,
+            "monthly_amount": amount_pence,
+            "stripe_subscription_id": str(subscription_id),
+            "stripe_customer_id": str(customer_id or ""),
+            "status": "active",
+        }
+        patron_request = Request(
+            f"{project_url}/rest/v1/woocorp_patrons?on_conflict=stripe_subscription_id",
+            data=json.dumps(patron).encode("utf-8"),
+            headers={
+                "apikey": secret_key,
+                "Authorization": f"Bearer {secret_key}",
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates,return=minimal",
+            },
+            method="POST",
+        )
+        try:
+            with urlopen(patron_request, timeout=10):
+                pass
+        except Exception as error:
+            app.logger.error("Could not save patron: %s", error)
+            return jsonify(error="Could not save patron."), 500
+
+    if event["type"] == "customer.subscription.deleted":
+        subscription = event["data"]["object"]
+        subscription_id = str(subscription.get("id", "")).strip()
+        if subscription_id:
+            patron_request = Request(
+                f"{project_url}/rest/v1/woocorp_patrons?stripe_subscription_id=eq.{subscription_id}",
+                data=json.dumps({"status": "cancelled"}).encode("utf-8"),
+                headers={
+                    "apikey": secret_key,
+                    "Authorization": f"Bearer {secret_key}",
+                    "Content-Type": "application/json",
+                },
+                method="PATCH",
+            )
+            try:
+                with urlopen(patron_request, timeout=10):
+                    pass
+            except Exception as error:
+                app.logger.error("Could not update cancelled patron: %s", error)
+
+    return jsonify(received=True)
+
+
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
@@ -103,40 +281,10 @@ def woo_prints_builder():
     return send_from_directory(SHOP_DIR / "builder", "index.html")
 
 
-@app.get("/shop/3D/api/config.js")
-def woo_prints_config():
-    if shop_app is not None:
-        return {"error": "Woo Prints API is mounted separately."}, 404
-    return Response(
-        "window.WOO_PRINTS_SUPABASE = null;",
-        mimetype="text/javascript",
-    )
-
-
-@app.get("/shop/3D/api/health")
-def woo_prints_health():
-    if shop_app is not None:
-        return {"error": "Woo Prints API is mounted separately."}, 404
-    return jsonify(
-        {"error": "Woo Prints backend is not included in this deployment."}
-    ), 503
-
-
 @app.get("/shop/3d")
 @app.get("/shop/3d/")
 def woo_prints_lowercase():
     return redirect("/shop/3D/", code=308)
-
-
-@app.get("/shop/3d/builder")
-@app.get("/shop/3d/builder/")
-def woo_prints_builder_lowercase():
-    return redirect("/shop/3D/builder/", code=308)
-
-
-@app.get("/shop/3d/<path:filename>")
-def woo_prints_lowercase_asset(filename):
-    return redirect(f"/shop/3D/{filename}", code=308)
 
 
 @app.get("/shop/3D/<path:filename>")
@@ -152,20 +300,8 @@ def woo_prints_assets(filename):
 
 @app.get("/woosh")
 @app.get("/woosh/")
-def woosh():
+def woosh_redirect():
     return redirect("/shop/woosh/", code=308)
-
-
-@app.get("/woosh/nature")
-@app.get("/woosh/nature/")
-def woosh_nature():
-    return redirect("/shop/woosh/nature/", code=308)
-
-
-@app.get("/woosh/focus")
-@app.get("/woosh/focus/")
-def woosh_focus():
-    return redirect("/shop/woosh/focus/", code=308)
 
 
 @app.get("/shop/woosh")
@@ -186,65 +322,15 @@ def shop_woosh_focus():
     return send_from_directory(ROOT / "shop" / "woosh" / "focus", "index.html")
 
 
-@app.get("/shop/woosh/<path:filename>")
-def shop_woosh_assets(filename):
-    if "/" not in filename:
-        return send_from_directory(ROOT / "shop" / "woosh", filename)
-    return {"error": "Not found."}, 404
-
-
-@app.get("/shop/woosh/nature/<path:filename>")
-def shop_woosh_nature_assets(filename):
-    return send_from_directory(ROOT / "shop" / "woosh" / "nature", filename)
-
-
-@app.get("/shop/woosh/focus/<path:filename>")
-def shop_woosh_focus_assets(filename):
-    return send_from_directory(ROOT / "shop" / "woosh" / "focus", filename)
-
-
-@app.get("/woosh/<path:filename>")
-def woosh_assets(filename):
-    if "/" not in filename:
-        return send_from_directory(ROOT / "shop" / "woosh", filename)
-    return {"error": "Not found."}, 404
-
-
-@app.get("/woosh/nature/<path:filename>")
-def woosh_nature_assets(filename):
-    return send_from_directory(ROOT / "shop" / "woosh" / "nature", filename)
-
-
-@app.get("/woosh/focus/<path:filename>")
-def woosh_focus_assets(filename):
-    return send_from_directory(ROOT / "shop" / "woosh" / "focus", filename)
-
-
 @app.get("/chat")
 @app.get("/chat/")
 def chat_redirect():
-    from flask import redirect
-
     return redirect("/chat/", code=308)
 
 
-@app.route("/", defaults={"path": ""})
-@app.route("/<path:path>")
-def website_files(path):
-    file_path = (ROOT / path).resolve()
-    if ROOT.resolve() not in file_path.parents and file_path != ROOT.resolve():
-        return {"error": "Not found."}, 404
-    if file_path.is_file():
-        return send_from_directory(ROOT, path)
-    return {"error": "Not found."}, 404
-
-
-mounted_apps = {
-    "/chat": chat_app,
-}
+mounted_apps = {"/chat": chat_app}
 if shop_app is not None:
     mounted_apps["/shop/3D"] = shop_app
 app.wsgi_app = DispatcherMiddleware(app.wsgi_app, mounted_apps)
-
 
 __all__ = ["app", "socketio"]

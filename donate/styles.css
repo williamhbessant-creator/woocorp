@@ -1,0 +1,17 @@
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: #f7f8fc; background: radial-gradient(circle at top, #25295a, #101329 60%); font-family: Arial, sans-serif; }
+.donate-page { min-height: 100vh; display: grid; place-items: center; padding: 80px 20px 30px; }
+.donate-card { width: min(520px, 100%); padding: 32px; border: 1px solid rgba(255,255,255,.12); border-radius: 24px; background: rgba(22,25,48,.96); box-shadow: 0 24px 70px rgba(0,0,0,.28); }
+.donate-kicker { color: #aaa2ff; font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.donate-card h1 { margin: 10px 0 14px; font-size: clamp(2.2rem, 8vw, 4rem); line-height: 1; letter-spacing: -.05em; }
+.donate-copy { color: #cfd3e8; line-height: 1.65; }
+.donate-card form { display: grid; gap: 10px; margin-top: 24px; }
+.donate-card label { font-weight: 800; }
+.donate-card input { width: 100%; min-height: 48px; border: 1px solid rgba(255,255,255,.16); border-radius: 10px; background: rgba(255,255,255,.08); color: #fff; padding: 10px 12px; }
+.amount-row { display: flex; align-items: center; }
+.amount-row span { min-height: 48px; display: grid; place-items: center; padding: 0 12px; border: 1px solid rgba(255,255,255,.16); border-right: 0; border-radius: 10px 0 0 10px; background: rgba(255,255,255,.05); }
+.amount-row input { border-radius: 0 10px 10px 0; }
+.donate-card small { color: #9da5ba; }
+.donate-card button { min-height: 50px; margin-top: 8px; border: 0; border-radius: 11px; background: #6c5ce7; color: #fff; font-weight: 800; cursor: pointer; }
+.donate-card button:disabled { opacity: .65; cursor: wait; }
+#patronStatus { min-height: 20px; color: #cfd3e8; }
