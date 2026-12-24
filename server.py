@@ -117,6 +117,49 @@ def contains_blocked_chat_word(text):
     return False
 
 
+CHAT_SLANG_REPLACEMENTS = {
+    "u": "you",
+    "ur": "your",
+    "urs": "yours",
+    "r": "are",
+    "b": "be",
+    "c": "see",
+    "pls": "please",
+    "plz": "please",
+    "thx": "thanks",
+    "tnx": "thanks",
+    "cuz": "because",
+    "coz": "because",
+    "cya": "see you",
+    "gonna": "going to",
+    "wanna": "want to",
+    "gotta": "have to",
+    "kinda": "kind of",
+    "sorta": "sort of",
+    "wat": "what",
+    "wot": "what",
+    "idk": "I do not know",
+    "btw": "by the way",
+}
+
+
+def replace_chat_slang(text):
+    def replace_match(match):
+        word = match.group(0)
+        replacement = CHAT_SLANG_REPLACEMENTS[word.casefold()]
+        if word.isupper():
+            return replacement.upper()
+        if word[:1].isupper():
+            return replacement[:1].upper() + replacement[1:]
+        return replacement
+
+    pattern = re.compile(
+        r"\b(" + "|".join(re.escape(word) for word in CHAT_SLANG_REPLACEMENTS) + r")\b",
+        re.IGNORECASE,
+    )
+    return pattern.sub(replace_match, str(text))
+
+
 @app.get("/api/health")
 def health():
     missing = []
@@ -630,6 +673,7 @@ def handle_message(data):
     try:
         username = str(data.get("username", "")).strip()[:20]
         message = str(data.get("message", "")).strip()[:500]
+        message = replace_chat_slang(message).strip()[:500]
         if not username:
             emit("message_action_error", {"error": "Please enter a username."}); return
         if not message:
