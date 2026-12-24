@@ -1,5 +1,5 @@
 from flask import Flask, render_template, request, jsonify, Response
-from flask_socketio import SocketIO, emit
+from flask_socketio import SocketIO, emit, join_room, leave_room
 import os
 from datetime import datetime
 from supabase import create_client
@@ -430,9 +430,9 @@ def join_private_group_socket(data):
         group["members"].add(owner_id)
         for sid, room_code in list(private_sid_rooms.items()):
             if sid == request.sid:
-                socketio.leave_room(room_code, sid=sid)
+                leave_room(room_code)
         private_sid_rooms[request.sid] = code
-    socketio.join_room(code, sid=request.sid)
+    join_room(code)
     emit("private_group_joined", public_private_group(group))
     emit("chat_history", group["messages"])
 
@@ -441,7 +441,7 @@ def join_private_group_socket(data):
 def leave_private_group_socket():
     code = private_sid_rooms.pop(request.sid, None)
     if code:
-        socketio.leave_room(code, sid=request.sid)
+        leave_room(code)
     emit("private_group_left", {"left": True})
 
 
