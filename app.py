@@ -57,6 +57,16 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/general.css")
+def general_stylesheet():
+    return send_from_directory(ROOT, "general.css", mimetype="text/css")
+
+
+@app.get("/styles.css")
+def homepage_stylesheet():
+    return send_from_directory(ROOT, "styles.css", mimetype="text/css")
+
+
 @app.get("/donate")
 @app.get("/donate/")
 def donate():
