@@ -65,6 +65,26 @@ def donate_merch():
     return send_from_directory(ROOT / "donate" / "merch", "index.html")
 
 
+@app.get("/patrons")
+@app.get("/patrons/")
+def patrons():
+    page = ROOT / "patrons" / "index.html"
+    if not page.is_file():
+        return {"error": "Patrons page is missing."}, 404
+    return send_from_directory(ROOT / "patrons", "index.html")
+
+
+@app.get("/patrons/<path:filename>")
+def patrons_assets(filename):
+    asset = (ROOT / "patrons" / filename).resolve()
+    patrons_dir = (ROOT / "patrons").resolve()
+    if patrons_dir not in asset.parents and asset != patrons_dir:
+        return {"error": "Not found."}, 404
+    if asset.is_file():
+        return send_from_directory(patrons_dir, filename)
+    return {"error": "Not found."}, 404
+
+
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
