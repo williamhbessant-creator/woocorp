@@ -3,7 +3,7 @@
 from pathlib import Path
 import importlib.util
 
-from flask import Flask, redirect, send_from_directory
+from flask import Flask, Response, jsonify, redirect, send_from_directory
 from werkzeug.middleware.dispatcher import DispatcherMiddleware
 
 from server import app as chat_app
@@ -47,17 +47,38 @@ def donate_merch():
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
-    if shop_app is None:
-        return {"error": "Woo Prints is not included in this deployment."}, 503
+    page = ROOT / "shop" / "3D" / "index.html"
+    if not page.is_file():
+        return {"error": "Woo Prints storefront files are missing from this deployment."}, 404
     return send_from_directory(ROOT / "shop" / "3D", "index.html")
 
 
 @app.get("/shop/3D/builder")
 @app.get("/shop/3D/builder/")
 def woo_prints_builder():
-    if shop_app is None:
-        return {"error": "Woo Prints is not included in this deployment."}, 503
+    page = ROOT / "shop" / "3D" / "builder" / "index.html"
+    if not page.is_file():
+        return {"error": "Woo Prints builder files are missing from this deployment."}, 404
     return send_from_directory(ROOT / "shop" / "3D" / "builder", "index.html")
+
+
+@app.get("/shop/3D/api/config.js")
+def woo_prints_config():
+    if shop_app is not None:
+        return {"error": "Woo Prints API is mounted separately."}, 404
+    return Response(
+        "window.WOO_PRINTS_SUPABASE = null;",
+        mimetype="text/javascript",
+    )
+
+
+@app.get("/shop/3D/api/health")
+def woo_prints_health():
+    if shop_app is not None:
+        return {"error": "Woo Prints API is mounted separately."}, 404
+    return jsonify(
+        {"error": "Woo Prints backend is not included in this deployment."}
+    ), 503
 
 
 @app.get("/shop/3d")
