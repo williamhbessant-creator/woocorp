@@ -605,7 +605,7 @@ def handle_message(data):
                     del group["messages"][0]
             if private_supabase is not None:
                 try:
-                    private_supabase.table("private_chat_messages").insert({
+                    saved = private_supabase.table("private_chat_messages").insert({
                         "group_code": code,
                         "username": username,
                         "message": message,
@@ -613,6 +613,11 @@ def handle_message(data):
                         "protected": False,
                         "owner_hash": owner_hash,
                     }).execute()
+                    if saved.data:
+                        saved_id = saved.data[0].get("id")
+                        if saved_id is not None:
+                            row["id"] = int(saved_id)
+                            group["messages"][-1][0] = row["id"]
                 except Exception as error:
                     print("Private message persistence failed:", repr(error))
             socketio.emit(
@@ -652,6 +657,41 @@ def handle_message(data):
 def delete_message(data):
     try:
         message_id = int(data.get("id"))
+        code = private_sid_rooms.get(request.sid)
+        if code:
+            owner_id = private_owner_id()
+            with private_groups_lock:
+                group = private_groups.get(code)
+                if not group:
+                    emit("message_action_error", {"error": "Group not found."})
+                    return
+                row_index = next((i for i, row in enumerate(group["messages"]) if int(row[0]) == message_id), None)
+                if row_index is None:
+                    emit("message_action_error", {"error": "Message not found."})
+                    return
+                row = group["messages"][row_index]
+                if bool(row[4]):
+                    emit("message_action_error", {"error": "That message is protected from deletion."})
+                    return
+                del group["messages"][row_index]
+            if private_supabase is not None:
+                try:
+                    private_supabase.table("private_chat_messages").delete().eq("group_code", code).eq("username", row[1]).eq("message", row[2]).eq("timestamp", row[3]).eq("owner_hash", owner_id).execute()
+                except Exception as error:
+                    print("Private message delete failed:", repr(error))
+            socketio.emit("message_deleted", {"id": message_id}, to=code)
+            return
+        if supabase is None:
+            row_index = next((i for i, row in enumerate(public_messages) if int(row[0]) == message_id), None)
+            if row_index is None:
+                emit("message_action_error", {"error": "Message not found."})
+                return
+            if bool(public_messages[row_index][4]):
+                emit("message_action_error", {"error": "That message is protected from deletion."})
+                return
+            del public_messages[row_index]
+            socketio.emit("message_deleted", {"id": message_id})
+            return
         result = supabase.table("messageport5555").select("id, protected").eq("id", message_id).maybe_single().execute()
         if not result.data:
             emit("message_action_error", {"error": "Message not found."}); return
@@ -677,6 +717,34 @@ def delete_messages(data):
                 continue
         if not ids:
             emit("message_action_error", {"error": "No messages were selected."}); return
+        code = private_sid_rooms.get(request.sid)
+        if code:
+            with private_groups_lock:
+                group = private_groups.get(code)
+                if not group:
+                    emit("message_action_error", {"error": "Group not found."})
+                    return
+                found = {int(row[0]): bool(row[4]) for row in group["messages"]}
+                deletable = [message_id for message_id in ids if message_id in found and not found[message_id]]
+                removed_rows = []
+                if deletable:
+                    removed_rows = [row for row in group["messages"] if int(row[0]) in deletable]
+                    group["messages"] = [row for row in group["messages"] if int(row[0]) not in deletable]
+            if private_supabase is not None:
+                for removed in removed_rows:
+                    try:
+                        private_supabase.table("private_chat_messages").delete().eq("group_code", code).eq("username", removed[1]).eq("message", removed[2]).eq("timestamp", removed[3]).execute()
+                    except Exception as error:
+                        print("Private bulk message delete failed:", repr(error))
+            socketio.emit("messages_deleted", {"ids": deletable}, to=code)
+            return
+        if supabase is None:
+            found = {int(row[0]): bool(row[4]) for row in public_messages}
+            deletable = [message_id for message_id in ids if message_id in found and not found[message_id]]
+            if deletable:
+                public_messages[:] = [row for row in public_messages if int(row[0]) not in deletable]
+            socketio.emit("messages_deleted", {"ids": deletable})
+            return
         result = supabase.table("messageport5555").select("id, protected").in_("id", ids).execute()
         found = {int(row["id"]): bool(row.get("protected", False)) for row in (result.data or [])}
         deletable = [message_id for message_id in ids if message_id in found and not found[message_id]]
@@ -696,6 +764,32 @@ def delete_messages(data):
 def toggle_message_protection(data):
     try:
         message_id = int(data.get("id"))
+        code = private_sid_rooms.get(request.sid)
+        if code:
+            with private_groups_lock:
+                group = private_groups.get(code)
+                if not group:
+                    emit("message_action_error", {"error": "Group not found."})
+                    return
+                row = next((row for row in group["messages"] if int(row[0]) == message_id), None)
+                if row is None:
+                    emit("message_action_error", {"error": "Message not found."})
+                    return
+                if row[5] is not True:
+                    emit("message_action_error", {"error": "Only the person who sent this message can protect or unprotect it."})
+                    return
+                row[4] = not bool(row[4])
+                new_protected = bool(row[4])
+            socketio.emit("message_protection_changed", {"id": message_id, "protected": new_protected}, to=code)
+            return
+        if supabase is None:
+            row = next((row for row in public_messages if int(row[0]) == message_id), None)
+            if row is None:
+                emit("message_action_error", {"error": "Message not found."})
+                return
+            row[4] = not bool(row[4])
+            socketio.emit("message_protection_changed", {"id": message_id, "protected": bool(row[4])})
+            return
         result = supabase.table("messageport5555").select("id, protected, owner_ip_hash").eq("id", message_id).maybe_single().execute()
         if not result.data:
             emit("message_action_error", {"error": "Message not found."}); return
