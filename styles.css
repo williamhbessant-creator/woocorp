@@ -201,8 +201,25 @@
     font-weight: 900;
 }
 
+.card-icon {
+    position: absolute;
+    right: 28px;
+    top: 28px;
+    display: grid;
+    width: 76px;
+    height: 76px;
+    place-items: center;
+    border: 1px solid rgba(13, 16, 36, 0.08);
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.72);
+    color: var(--purple-dark);
+    font-size: 2rem;
+    box-shadow: 0 14px 28px rgba(21, 25, 60, 0.08);
+    transform: rotate(3deg);
+}
+
 .card h3 {
-    margin: 46px 0 10px;
+    margin: 62px 0 10px;
     font-size: clamp(1.6rem, 3vw, 2.25rem);
     letter-spacing: -0.04em;
 }
