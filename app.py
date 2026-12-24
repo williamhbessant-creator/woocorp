@@ -12,9 +12,30 @@ from server import socketio
 ROOT = Path(__file__).resolve().parent
 app = Flask(__name__)
 
-SHOP_APP_PATH = ROOT / "shop" / "3D" / "app.py"
+SHOP_APP_PATH = next(
+    (
+        path
+        for path in (
+            ROOT / "shop" / "3D" / "app.py",
+            ROOT / "3D" / "app.py",
+        )
+        if path.is_file()
+    ),
+    None,
+)
+SHOP_DIR = SHOP_APP_PATH.parent if SHOP_APP_PATH is not None else next(
+    (
+        directory
+        for directory in (
+            ROOT / "shop" / "3D",
+            ROOT / "3D",
+        )
+        if (directory / "index.html").is_file()
+    ),
+    ROOT / "shop" / "3D",
+)
 shop_app = None
-if SHOP_APP_PATH.is_file():
+if SHOP_APP_PATH is not None:
     SHOP_SPEC = importlib.util.spec_from_file_location("woocorp_shop_3d", SHOP_APP_PATH)
     if SHOP_SPEC is not None and SHOP_SPEC.loader is not None:
         shop_app_module = importlib.util.module_from_spec(SHOP_SPEC)
@@ -47,19 +68,19 @@ def donate_merch():
 @app.get("/shop/3D")
 @app.get("/shop/3D/")
 def woo_prints():
-    page = ROOT / "shop" / "3D" / "index.html"
+    page = SHOP_DIR / "index.html"
     if not page.is_file():
         return {"error": "Woo Prints storefront files are missing from this deployment."}, 404
-    return send_from_directory(ROOT / "shop" / "3D", "index.html")
+    return send_from_directory(SHOP_DIR, "index.html")
 
 
 @app.get("/shop/3D/builder")
 @app.get("/shop/3D/builder/")
 def woo_prints_builder():
-    page = ROOT / "shop" / "3D" / "builder" / "index.html"
+    page = SHOP_DIR / "builder" / "index.html"
     if not page.is_file():
         return {"error": "Woo Prints builder files are missing from this deployment."}, 404
-    return send_from_directory(ROOT / "shop" / "3D" / "builder", "index.html")
+    return send_from_directory(SHOP_DIR / "builder", "index.html")
 
 
 @app.get("/shop/3D/api/config.js")
@@ -96,6 +117,17 @@ def woo_prints_builder_lowercase():
 @app.get("/shop/3d/<path:filename>")
 def woo_prints_lowercase_asset(filename):
     return redirect(f"/shop/3D/{filename}", code=308)
+
+
+@app.get("/shop/3D/<path:filename>")
+def woo_prints_assets(filename):
+    asset = (SHOP_DIR / filename).resolve()
+    shop_dir = SHOP_DIR.resolve()
+    if shop_dir not in asset.parents and asset != shop_dir:
+        return {"error": "Not found."}, 404
+    if asset.is_file():
+        return send_from_directory(SHOP_DIR, filename)
+    return {"error": "Not found."}, 404
 
 
 @app.get("/woosh")
