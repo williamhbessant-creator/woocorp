@@ -46,7 +46,7 @@
       const el = document.getElementById("typingIndicator");
       if (!el) return;
       if (data.typing) {
-        el.textContent = `${data.username || "Someone"} is typingâ€¦`;
+        el.textContent = `${data.username || "Someone"} is typing...`;
         el.classList.add("show");
       } else {
         el.classList.remove("show");
@@ -109,9 +109,9 @@
     modal.className = "memory-modal";
     modal.innerHTML = `
       <div class="memory-card">
-        <div class="memory-card-header"><strong>WAI Memory</strong><button type="button" class="memory-close">Ã—</button></div>
+        <div class="memory-card-header"><strong>WAI Memory</strong><button type="button" class="memory-close">x</button></div>
         <p class="memory-help">Saved memories are separate from chat history.</p>
-        <div class="memory-add"><input maxlength="500" placeholder="Add something WAI should rememberâ€¦"><button type="button">Add</button></div>
+        <div class="memory-add"><input maxlength="500" placeholder="Add something WAI should remember..."><button type="button">Add</button></div>
         <div class="memory-list"></div>
         <button type="button" class="memory-clear">Clear all memories</button>
       </div>`;
@@ -126,7 +126,7 @@
       (data.memories || []).forEach(memory => {
         const row = document.createElement("div"); row.className = "memory-row";
         const text = document.createElement("span"); text.textContent = memory.memory;
-        const del = document.createElement("button"); del.type = "button"; del.textContent = "Ã—";
+        const del = document.createElement("button"); del.type = "button"; del.textContent = "x";
         del.addEventListener("click", async () => { await fetch(`/chat/api/ai/memory/${memory.id}`, { method: "DELETE" }); loadMemory(); });
         row.append(text, del); list.appendChild(row);
       });

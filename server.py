@@ -42,6 +42,12 @@ WAI_IMAGE_GENERATION_ENABLED = os.getenv("WAI_IMAGE_GENERATION_ENABLED", "true")
 AI_REQUIRED_MESSAGES = 2
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY) if SUPABASE_URL and SUPABASE_KEY else None
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+private_supabase = (
+    create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    if SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY
+    else supabase
+)
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "development-secret")
 socketio = SocketIO(app, cors_allowed_origins="*", async_mode="threading")
@@ -79,9 +85,97 @@ def private_owner_id():
     return ai_user_id()
 
 
+def persist_private_group(group):
+    if private_supabase is None:
+        return
+    try:
+        private_supabase.table("private_chat_groups").upsert({
+            "code": group["code"],
+            "name": group["name"],
+            "owner_hash": group["owner"],
+        }).execute()
+        private_supabase.table("private_chat_group_members").upsert({
+            "group_code": group["code"],
+            "visitor_hash": private_owner_id(),
+        }).execute()
+    except Exception as error:
+        print("Private group persistence failed:", repr(error))
+
+
+def persist_group_member(code, owner_id):
+    if private_supabase is None:
+        return
+    try:
+        private_supabase.table("private_chat_group_members").upsert({
+            "group_code": code,
+            "visitor_hash": owner_id,
+        }).execute()
+    except Exception as error:
+        print("Private group member persistence failed:", repr(error))
+
+
+def load_persisted_groups(owner_id):
+    if private_supabase is None:
+        return
+    try:
+        memberships = private_supabase.table("private_chat_group_members").select("group_code").eq("visitor_hash", owner_id).execute()
+        codes = [row["group_code"] for row in (memberships.data or [])]
+        if not codes:
+            return
+        result = private_supabase.table("private_chat_groups").select("code,name,owner_hash").in_("code", codes).execute()
+        for row in (result.data or []):
+            code = str(row["code"])
+            if code in private_groups:
+                private_groups[code]["members"].add(owner_id)
+                continue
+            member_result = private_supabase.table("private_chat_group_members").select("visitor_hash").eq("group_code", code).execute()
+            members = {item["visitor_hash"] for item in (member_result.data or [])}
+            message_result = private_supabase.table("private_chat_messages").select("id,username,message,timestamp,protected,owner_hash").eq("group_code", code).order("id").limit(500).execute()
+            messages = [
+                [item["id"], item["username"], item["message"], item["timestamp"], bool(item.get("protected")), item.get("owner_hash") == owner_id]
+                for item in (message_result.data or [])
+            ]
+            private_groups[code] = {
+                "code": code,
+                "name": row["name"],
+                "owner": row["owner_hash"],
+                "members": members,
+                "messages": messages,
+            }
+    except Exception as error:
+        print("Private group load failed:", repr(error))
+
+
+def load_persisted_group(code, owner_id):
+    if private_supabase is None:
+        return
+    try:
+        result = private_supabase.table("private_chat_groups").select("code,name,owner_hash").eq("code", code).maybe_single().execute()
+        row = result.data
+        if not row:
+            return
+        member_result = private_supabase.table("private_chat_group_members").select("visitor_hash").eq("group_code", code).execute()
+        members = {item["visitor_hash"] for item in (member_result.data or [])}
+        message_result = private_supabase.table("private_chat_messages").select("id,username,message,timestamp,protected,owner_hash").eq("group_code", code).order("id").limit(500).execute()
+        messages = [
+            [item["id"], item["username"], item["message"], item["timestamp"], bool(item.get("protected")), item.get("owner_hash") == owner_id]
+            for item in (message_result.data or [])
+        ]
+        private_groups[code] = {
+            "code": code,
+            "name": row["name"],
+            "owner": row["owner_hash"],
+            "members": members,
+            "messages": messages,
+        }
+    except Exception as error:
+        print("Private group lookup failed:", repr(error))
+
+
 @app.get("/api/groups")
 def list_private_groups():
     owner_id = private_owner_id()
+    load_persisted_groups(owner_id)
     with private_groups_lock:
         groups = [
             public_private_group(group)
@@ -99,6 +193,7 @@ def create_private_group():
         return jsonify({"error": "Give the group a name."}), 400
 
     owner_id = private_owner_id()
+    load_persisted_groups(owner_id)
     with private_groups_lock:
         code = secrets.token_urlsafe(5).replace("-", "").replace("_", "").upper()[:8]
         while code in private_groups:
@@ -111,6 +206,7 @@ def create_private_group():
             "messages": [],
         }
         group = private_groups[code]
+    persist_private_group(group)
     return jsonify({"group": public_private_group(group)}), 201
 
 
@@ -122,11 +218,13 @@ def join_private_group():
         return jsonify({"error": "Enter a group invite code."}), 400
 
     owner_id = private_owner_id()
+    load_persisted_group(code, owner_id)
     with private_groups_lock:
         group = private_groups.get(code)
         if group is None:
             return jsonify({"error": "That private group was not found."}), 404
         group["members"].add(owner_id)
+    persist_group_member(code, owner_id)
     return jsonify({"group": public_private_group(group)})
 
 
@@ -422,6 +520,7 @@ def ai_assistant():
 def join_private_group_socket(data):
     code = str(data.get("code", "")).strip().upper().replace(" ", "")
     owner_id = private_owner_id()
+    load_persisted_group(code, owner_id)
     with private_groups_lock:
         group = private_groups.get(code)
         if group is None:
@@ -504,6 +603,18 @@ def handle_message(data):
                 ])
                 if len(group["messages"]) > 500:
                     del group["messages"][0]
+            if private_supabase is not None:
+                try:
+                    private_supabase.table("private_chat_messages").insert({
+                        "group_code": code,
+                        "username": username,
+                        "message": message,
+                        "timestamp": timestamp,
+                        "protected": False,
+                        "owner_hash": owner_hash,
+                    }).execute()
+                except Exception as error:
+                    print("Private message persistence failed:", repr(error))
             socketio.emit(
                 "new_message",
                 {"id": row["id"], "username": username, "message": message,
@@ -618,6 +729,11 @@ def clear_history():
                 emit("message_action_error", {"error": "Only the group owner can clear it."})
                 return
             group["messages"] = []
+        if private_supabase is not None:
+            try:
+                private_supabase.table("private_chat_messages").delete().eq("group_code", code).execute()
+            except Exception as error:
+                print("Private history clear failed:", repr(error))
         socketio.emit("history_cleared", to=code)
         return
     if supabase is None:

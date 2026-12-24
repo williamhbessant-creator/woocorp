@@ -18,7 +18,7 @@
 
       const price = (Number(data.price_pence || 0) / 100).toFixed(2);
       const currency = String(data.currency || "gbp").toUpperCase();
-      button.textContent = `Buy ${Number(data.uses) || 0} more AI uses â€” ${currency} ${price}`;
+      button.textContent = `Buy ${Number(data.uses) || 0} more AI uses - ${currency} ${price}`;
       button.hidden = false;
       button.addEventListener("click", startCheckout, { once: false });
     } catch (error) {
